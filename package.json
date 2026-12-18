@@ -1,0 +1,24 @@
+{
+  "name": "@perryts/dom",
+  "version": "0.1.0",
+  "description": "A browser for web games under Perry: DOM, CSS, events, canvas 2D, WebGL 2, Web Audio, fetch and storage, drawn with WebGPU",
+  "type": "module",
+  "license": "MIT",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./config": "./src/config.ts"
+  },
+  "files": ["src/", "README.md", "LICENSE", "LICENSE.bloom"],
+  "dependencies": {
+    "jpeg-js": "^0.4.4"
+  },
+  "peerDependencies": {
+    "@perryts/webgpu": ">=0.4.6",
+    "@perryts/webgl2": ">=0.1.0"
+  },
+  "perry": {
+    "allow": { "nativeLibrary": ["@perryts/webgpu"] }
+  }
+}

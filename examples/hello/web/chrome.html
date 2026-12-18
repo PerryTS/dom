@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html><head><title>hello</title>
+<style>
+html, body { margin: 0; height: 100%; background: #203040; overflow: hidden; }
+#view { position: fixed; left: 0; top: 0; width: 100%; height: 100%; }
+#hud { position: fixed; left: 24px; top: 20px; color: #fff3d3; font: 28px Georgia, serif; text-shadow: 0 2px 4px #000; }
+#panel { position: fixed; right: 24px; bottom: 24px; width: 260px; padding: 12px 16px; background: rgba(20, 24, 22, 0.8); border: 2px solid #c9a95c; border-radius: 10px; color: #e9e3d0; font: 16px Helvetica, sans-serif; }
+#map { position: fixed; right: 24px; top: 20px; width: 200px; height: 200px; border-radius: 50%; border: 3px solid #c9a95c; }
+</style></head>
+<body>
+<canvas id="view"></canvas>
+<div id="hud">Ashen Bell — <b>bold</b> <i>italic</i></div>
+<canvas id="map" width="200" height="200"></canvas>
+<div id="panel">A panel with wrapped text over the 3D view, and a border radius.</div>
+<script type="module" src="../page.js"></script>
+</body></html>

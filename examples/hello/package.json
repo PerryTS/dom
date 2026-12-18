@@ -1,0 +1,7 @@
+{
+  "name": "dom-hello",
+  "private": true,
+  "type": "module",
+  "dependencies": { "@perryts/dom": "*", "@perryts/webgl2": "*", "@perryts/webgpu": "*" },
+  "perry": { "allow": { "nativeLibrary": ["@perryts/webgpu"] } }
+}

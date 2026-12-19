@@ -62,8 +62,21 @@ setCanvasFonts((family, weight, style) => {
   return f;
 });
 
-// after the game's modules ran: DOMContentLoaded, then load, then the window shows and frames run
-setTimeout(() => { pageLoaded(); showWindow(); }, 0);
+// The page starts in `@perryts/dom/run`, imported last: DOMContentLoaded, then load, then the window
+// shows and frames run. perry/ui's App() runs the run loop and does not return, so it must be
+// called from the top of a module, never from a timer or a promise callback (no later timer
+// or promise job would run).
+let started = false;
+/** Fire the page's load events and run the window (from `@perryts/dom/run`). Once only. */
+export function startPage(): void {
+  if (started) return;
+  started = true;
+  pageLoaded();
+  showWindow();
+}
+setTimeout(() => {
+  if (!started) throw new Error('@perryts/dom: the page never started. Import "@perryts/dom/run" last in your entry module, after the page\'s own modules.');
+}, 0);
 
 export { configure, config, webRoot, pageUrl, type WebConfig, type TvHooks } from "./config.ts";
 export { document, location, windowTarget, viewCanvas, setViewCanvas } from "./browser.ts";

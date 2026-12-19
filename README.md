@@ -31,7 +31,11 @@ configure({ app: "mygame", title: "My Game", width: 1280, height: 800,
 import "./setup.ts";
 import "@perryts/dom";
 import "./web/src/game.js";      // the game, unchanged
+import "@perryts/dom/run";       // last: the load events, then the window runs (it does not return)
 ```
+
+`@perryts/dom/run` must be the last import: the window's run loop starts there and never
+returns. Without it, the program stops at startup with an error that says so.
 
 ```json
 "perry": { "allow": { "nativeLibrary": ["@perryts/webgpu"] } }

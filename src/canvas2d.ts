@@ -429,6 +429,27 @@ export class Canvas2D {
     const SW = src.width, SH = src.height, sd = src.data, smooth = this.imageSmoothingEnabled;
     const x0s = Math.max(0, Math.floor(Math.min(sx, sx + sw))), x1s = Math.min(SW - 1, Math.ceil(Math.max(sx, sx + sw)) - 1);
     const y0s = Math.max(0, Math.floor(Math.min(sy, sy + sh))), y1s = Math.min(SH - 1, Math.ceil(Math.max(sy, sy + sh)) - 1);
+    // Unscaled at a whole-pixel offset, without a clip: each pixel is one texel, fully covered,
+    // so the result is the general path's, without rasterizing or interpolating.
+    const X0 = dx + me, Y0 = dy + mf;
+    if (ma === 1 && mb === 0 && mc === 0 && md === 1 && clip === null && dw === sw && dh === sh && sw > 0 && sh > 0 &&
+      X0 === Math.round(X0) && Y0 === Math.round(Y0) && sx === Math.round(sx) && sy === Math.round(sy) && sw === Math.round(sw) && sh === Math.round(sh)) {
+      const px0 = Math.max(0, X0), py0 = Math.max(0, Y0), px1 = Math.min(W, X0 + sw), py1 = Math.min(H, Y0 + sh);
+      for (let y = py0; y < py1; y++) {
+        const ty = Math.min(y1s, Math.max(y0s, sy + y - Y0));
+        let k = (y * W + px0) * 4;
+        for (let x = px0; x < px1; x++) {
+          const tx = Math.min(x1s, Math.max(x0s, sx + x - X0));
+          const s = (ty * SW + tx) * 4;
+          const aa = sd[s + 3];
+          const seen = smooth && aa === 0 ? 0 : 1;
+          const av = (aa / 255) * alpha * 1;
+          if (av > 0 || OP !== 0) blend(data, k, sd[s] * seen, sd[s + 1] * seen, sd[s + 2] * seen, av);
+          k += 4;
+        }
+      }
+      return;
+    }
     rasterize([poly], false, W, H, (x0, y, cov, n) => {
       let k = (y * W + x0) * 4;
       for (let i = 0; i < n; i++) {
@@ -439,18 +460,28 @@ export class Canvas2D {
           const ux = ia * X + ic * Y, uy = ib * X + id * Y;
           const tx = sx + (ux - dx) * sxPer, ty = sy + (uy - dy) * syPer;
           let r = 0, gg = 0, bb = 0, aa = 0;
+          // Math.floor/min/max written out: this runs for every pixel. Same values, same order.
           if (smooth) {
             const fx = tx - 0.5, fy = ty - 0.5;
-            const ix = Math.floor(fx), iy = Math.floor(fy), wx = fx - ix, wy = fy - iy;
+            let ix = fx | 0, iy = fy | 0;
+            if (ix > fx) ix--;
+            if (iy > fy) iy--;
+            const wx = fx - ix, wy = fy - iy;
             for (let q = 0; q < 4; q++) {
-              const px = Math.min(x1s, Math.max(x0s, ix + (q & 1))), py = Math.min(y1s, Math.max(y0s, iy + (q >> 1)));
+              let px = ix + (q & 1), py = iy + (q >> 1);
+              px = px < x0s ? x0s : px; px = px > x1s ? x1s : px;
+              py = py < y0s ? y0s : py; py = py > y1s ? y1s : py;
               const w = ((q & 1) === 1 ? wx : 1 - wx) * ((q >> 1) === 1 ? wy : 1 - wy);
               const s = (py * SW + px) * 4, sa = sd[s + 3] * w;
               r += sd[s] * sa; gg += sd[s + 1] * sa; bb += sd[s + 2] * sa; aa += sa;
             }
             if (aa > 0) { r /= aa; gg /= aa; bb /= aa; }
           } else {
-            const px = Math.min(x1s, Math.max(x0s, Math.floor(tx))), py = Math.min(y1s, Math.max(y0s, Math.floor(ty)));
+            let px = tx | 0, py = ty | 0;
+            if (px > tx) px--;
+            if (py > ty) py--;
+            px = px < x0s ? x0s : px; px = px > x1s ? x1s : px;
+            py = py < y0s ? y0s : py; py = py > y1s ? y1s : py;
             const s = (py * SW + px) * 4;
             r = sd[s]; gg = sd[s + 1]; bb = sd[s + 2]; aa = sd[s + 3];
           }
@@ -508,16 +539,17 @@ export class Canvas2D {
 
   /** An axis-aligned, pixel-aligned rectangle in one solid color: no coverage to compute. */
   private solidRect(x: number, y: number, w: number, h: number, color: Rgba): void {
-    if ((OPS[this.globalCompositeOperation] ?? 0) !== 0 || this.hasShadow()) {
+    if (this.hasShadow()) {
       this.paint([[x, y, x + w, y, x + w, y + h, x, y + h]], false, `rgba(${color[0]},${color[1]},${color[2]},${color[3]})`);
       return;
     }
-    OP = 0;
+    // Every pixel of the rectangle is covered: each is blended as paint() would, at full coverage.
+    OP = OPS[this.globalCompositeOperation] ?? 0;
     const data = this.pixels(), W = this.canvas.width, H = this.canvas.height;
     const x0 = Math.max(0, x), y0 = Math.max(0, y), x1 = Math.min(W, x + w), y1 = Math.min(H, y + h);
     const a = color[3] * this.globalAlpha;
     if (x1 <= x0 || y1 <= y0 || a <= 0) return;
-    if (a >= 1) {
+    if (a >= 1 && OP === 0) {
       // opaque: write one row, copy it down (boards and backgrounds are mostly this)
       const r = color[0], g = color[1], b = color[2];
       const first = (y0 * W + x0) * 4, end = first + (x1 - x0) * 4;
@@ -538,17 +570,33 @@ export class Canvas2D {
 
   /** The shape's shadow: its coverage, offset and blurred (a Gaussian, as three box blurs), in the shadow color. */
   private shadow(polys: number[][], evenodd: boolean): void {
-    const W = this.canvas.width, H = this.canvas.height;
-    const mask = new Float32Array(W * H);
+    const CW = this.canvas.width, CH = this.canvas.height;
     const ox = this.shadowOffsetX, oy = this.shadowOffsetY;
-    const moved = polys.map((p) => p.map((v, i) => v + (i % 2 === 0 ? ox : oy)));
+    const sigma = this.shadowBlur / 2;
+    const r = sigma > 0 ? Math.max(1, Math.round(sigma * 0.87)) : 0;
+    // Only the shape's box and the reach of the blur (three passes of radius r): the mask is 0
+    // everywhere else, so the result is the same as over the whole canvas.
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const p of polys) {
+      for (let i = 0; i + 1 < p.length; i += 2) {
+        const x = (p[i] ?? 0) + ox, y = (p[i + 1] ?? 0) + oy;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+    const reach = 3 * r + 2;
+    const bx = Math.max(0, Math.floor(minX) - reach), by = Math.max(0, Math.floor(minY) - reach);
+    const W = Math.min(CW, Math.ceil(maxX) + reach) - bx, H = Math.min(CH, Math.ceil(maxY) + reach) - by;
+    if (!(W > 0 && H > 0)) return;
+    const mask = new Float32Array(W * H);
+    const moved = polys.map((p) => p.map((v, i) => v + (i % 2 === 0 ? ox - bx : oy - by)));
     rasterize(moved, evenodd, W, H, (x0, y, cov, n) => {
       const row = y * W + x0;
       for (let i = 0; i < n; i++) mask[row + i] = cov[i] ?? 0;
     }, null);
-    const sigma = this.shadowBlur / 2;
-    if (sigma > 0) {
-      const r = Math.max(1, Math.round(sigma * 0.87));
+    if (r > 0) {
       const tmp = new Float32Array(W * H);
       for (let pass = 0; pass < 3; pass++) { boxBlur(mask, tmp, W, H, r, true); boxBlur(tmp, mask, W, H, r, false); }
     }
@@ -559,8 +607,9 @@ export class Canvas2D {
       for (let x = 0; x < W; x++) {
         let v = mask[y * W + x];
         if (v <= 0) continue;
-        if (clip !== null) v *= clipAt(clip, x, y);
-        if (v > 0) blend(data, (y * W + x) * 4, c[0], c[1], c[2], a * v);
+        const cx = bx + x, cy = by + y;
+        if (clip !== null) v *= clipAt(clip, cx, cy);
+        if (v > 0) blend(data, (cy * CW + cx) * 4, c[0], c[1], c[2], a * v);
       }
     }
   }
